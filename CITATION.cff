@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use or build on this software, please cite it as below."
+title: "Mahoraga Webapp Defender"
+abstract: >-
+  Proof of concept of a reactive, real-time web application defense. A
+  rule-based watcher scores sessions and transparently redirects suspected
+  attackers from production to an identical "shadow" environment. LLM agents
+  then read the shadow logs to find successful exploits, patch the production
+  source code, review the patches and deploy them.
+type: software
+authors:
+  - name: "AgeOfAlgorithms"
+    website: "https://github.com/AgeOfAlgorithms"
+repository-code: "https://github.com/AgeOfAlgorithms/Mahoraga-Webapp-Defender"
+url: "https://github.com/AgeOfAlgorithms/Mahoraga-Webapp-Defender"
+license: MIT
+version: "1.0.1"
+date-released: "2026-12-08"
+keywords:
+  - web application security
+  - cyber deception
+  - honeypot
+  - shadow environment
+  - LLM agents
+  - automated patching

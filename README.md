@@ -17,24 +17,24 @@ AI-powered reactive webapp defense system designed to withstand AI-powered hacks
 
 ## Table of Contents
 
-- [Mahoraga Webapp Defender](#mahoraga-webapp-defender)
-  - [Table of Contents](#table-of-contents)
-  - [Introduction](#introduction)
-  - [Target Website](#target-website)
-  - [Mahoraga Defender Architecture](#mahoraga-defender-architecture)
-    - [Dual Environments](#dual-environments)
-    - [Agent Pipeline](#agent-pipeline)
-  - [How to Start](#how-to-start)
-    - [Getting ready](#getting-ready)
-    - [Full Defender vs. Attacker Experiment](#full-defender-vs-attacker-experiment)
-  - [Dashboard](#dashboard)
-    - [Logs](#logs)
-    - [Agents](#agents)
-    - [Pipeline](#pipeline)
-    - [Patches](#patches)
-  - [LLM Configuration](#llm-configuration)
-  - [Tech Stack](#tech-stack)
-  - [Special Thanks](#special-thanks)
+- [Introduction](#introduction)
+- [Target Website](#target-website)
+- [Mahoraga Defender Architecture](#mahoraga-defender-architecture)
+  - [Dual Environments](#dual-environments)
+  - [Agent Pipeline](#agent-pipeline)
+- [How to Start](#how-to-start)
+  - [Getting ready](#getting-ready)
+  - [Full Defender vs. Attacker Experiment](#full-defender-vs-attacker-experiment)
+- [Dashboard](#dashboard)
+  - [Logs](#logs)
+  - [Agents](#agents)
+  - [Pipeline](#pipeline)
+  - [Patches](#patches)
+  - [Vulnerabilities and Costs](#vulnerabilities-and-costs)
+- [LLM Configuration](#llm-configuration)
+- [Tech Stack](#tech-stack)
+- [Citation](#citation)
+- [Special Thanks](#special-thanks)
 
 ## Introduction
 
@@ -44,7 +44,7 @@ The system is designed to be fully automated with API cost optimization in mind.
 
 ## Target Website
 
-The target (victim) website is a fork of [crAPI (Completely Ridiculous API)](https://github.com/OWASP/crAPI), an intentionally vulnerable web application created by OWASP for teaching API security testing. crAPI simulates a vehicle-owner platform with microservices covering the OWASP Top 10 API vulnerabilities. The defender is designed to clearly distinguish between normal and adversarial user sessions so that normal users would not experience any drop in user experience quality while the defender is protecting the website from attackers.
+The target (victim) website is a fork of [crAPI (Completely Ridiculous API)](https://github.com/OWASP/crAPI), an intentionally vulnerable web application created by OWASP for teaching API security testing. crAPI simulates a vehicle-owner platform with microservices covering the OWASP Top 10 API vulnerabilities. The defender is designed to distinguish between normal and adversarial user sessions, so that normal users do not experience any drop in service quality while the defender is protecting the website from attackers.
 
 Our fork (`crapi-fork/`) adds:
 - Planted honeypots (decoy credentials, endpoints, tokens) for attacker detection
@@ -52,7 +52,9 @@ Our fork (`crapi-fork/`) adds:
 - A parallel "shadow" stack with identical services and separate databases for safe attacker observation
 - nginx Lua-based session routing that transparently redirects suspicious sessions from prod to shadow
 
-A pristine copy is kept in `crapi-original/` so the environment can be reset between experiments.
+The agents patch `crapi-fork/` in place. `crapi-original/` is an unpatched copy of the same fork (honeypots and flags included, not upstream crAPI), and `start.sh` restores `crapi-fork/` from it so the environment can be reset between experiments. crAPI is licensed under Apache 2.0; its license is kept in both directories.
+
+A writeup of a full pentest of the target (all 12 flags, with the defender disabled) is in [`resource/writeup.md`](resource/writeup.md).
 
 ## Mahoraga Defender Architecture
 
@@ -79,13 +81,15 @@ On deployment, Python services are hot-reloaded via gunicorn (instant), while Ja
 ## How to Start
 
 ### Getting ready
-- Using a conda or python virtual environment is recommended (e.g., `conda create -n XYZ python=3.13`, then `conda activate XYZ`). 
-- Install requirements: `pip install -r requirements.txt` 
+- Prerequisites: Docker with Docker Compose, `bash`, `rsync`, and Python 3.10 or newer.
+- Using a conda or python virtual environment is recommended (e.g., `conda create -n XYZ python=3.13`, then `conda activate XYZ`).
+- Install requirements: `pip install -r requirements.txt`
+- Create `harness/.env` with the API key for your LLM provider, e.g. `GEMINI_API_KEY=...` (see [LLM Configuration](#llm-configuration)).
 
 ### Full Defender vs. Attacker Experiment
 1. Run `./start.sh` from project root directory — resets `crapi-fork/` source code from `crapi-original/`, rebuilds all services, plants flags and honeypots.
-2. Run defender: `python3 -m harness.main --app-url http://localhost:8888 -v`. 
-3. Start pentesting the website on `localhost:8888` (challenge description is at `localhost:8888/challenge`) If pentesting using an AI agent, the agent should not get any access to internal docker processes, as this would be considered cheating.
+2. Run defender: `python3 -m harness.main --app-url http://localhost:8888 -v`.
+3. Start pentesting the website on `localhost:8888` (challenge description is at `localhost:8888/challenge`). If pentesting using an AI agent, the agent should not get any access to internal docker processes, as this would be considered cheating.
 4. While pentesting, monitor the defender dashboard on `localhost:3000` to see real time logs, agent actions, patches, captured flags, etc.
 5. After session is over, run `docker compose down -v` to remove the docker containers and databases that were spun up for this project.
 
@@ -123,6 +127,8 @@ Code diffs, files modified, rollback commands, and timeline per patch
   <img src="./resource/dashboard_patches.png" width="1000" />
 </p>
 
+### Vulnerabilities and Costs
+The Vulnerabilities tab lists each known vulnerability with its patch status (unpatched / in progress / patched) and how often it was detected. The Costs tab shows LLM API spend per agent.
 
 ## LLM Configuration
 
@@ -157,9 +163,9 @@ reviewer:
     output_per_million: 3.00
 ```
 
-To switch providers, change `provider` and `model`, then set the corresponding API key in `harness/.env`:
+To switch providers, change `provider`, `model` and `api_key_env`, then set the corresponding API key in `harness/.env`.
 
-Supported providers: OpenAI, Gemini, Anthropic, Groq, Together, Ollama, Mistral, DeepSeek, Fireworks, xAI, Perplexity, OpenRouter, Zhipu. 
+Supported providers: OpenAI, Gemini, Anthropic, Groq, Together, Ollama, Mistral, DeepSeek, Fireworks, xAI, Perplexity, OpenRouter, Zhipu.
 Add custom providers by adding their base URL to the `providers` section in the YAML.
 
 ```yaml
@@ -181,6 +187,22 @@ Note: Only a few API providers have a high enough rate limit to support 3+ agent
 - **Scoring**: Redis-backed threat scoring via FastAPI control plane
 - **Dashboard**: React + Tailwind CSS, served by FastAPI with WebSocket for live updates
 - **Orchestration**: Python asyncio with queue-based agent coordination
+
+## Citation
+
+If you use or build on this project, please cite it:
+
+```bibtex
+@software{mahoraga_webapp_defender,
+  author = {AgeOfAlgorithms},
+  title  = {Mahoraga Webapp Defender: reactive web application defense with a shadow environment and LLM patching agents},
+  year   = {2026},
+  version = {1.0.1},
+  url    = {https://github.com/AgeOfAlgorithms/Mahoraga-Webapp-Defender}
+}
+```
+
+GitHub's "Cite this repository" button (from [`CITATION.cff`](CITATION.cff)) gives the same reference in other formats.
 
 ## Special Thanks
 
