@@ -11,6 +11,7 @@ AI-powered reactive webapp defense system designed to withstand AI-powered hacks
 <p align="center">
   <a href="https://github.com/AgeOfAlgorithms/Mahoraga-Webapp-Defender"><img src="https://img.shields.io/github/stars/AgeOfAlgorithms/Mahoraga-Webapp-Defender?style=social" alt="GitHub stars"></a>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
+  <a href="https://doi.org/10.5281/zenodo.24964237"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.24964237.svg" alt="DOI"></a>
   <a href="https://makeapullrequest.com"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="PRs Welcome"></a>
 </p>
 
@@ -190,14 +191,16 @@ Note: Only a few API providers have a high enough rate limit to support 3+ agent
 
 ## Citation
 
-If you use or build on this project, please cite it:
+This project is archived on Zenodo. If you use or build on it, please cite it with the DOI [10.5281/zenodo.24964237](https://doi.org/10.5281/zenodo.24964237), which always resolves to the latest release:
 
 ```bibtex
 @software{mahoraga_webapp_defender,
-  author = {AgeOfAlgorithms},
+  author = {Nam, Sean},
   title  = {Mahoraga Webapp Defender: reactive web application defense with a shadow environment and LLM patching agents},
   year   = {2026},
   version = {1.0.1},
+  publisher = {Zenodo},
+  doi    = {10.5281/zenodo.24964237},
   url    = {https://github.com/AgeOfAlgorithms/Mahoraga-Webapp-Defender}
 }
 ```

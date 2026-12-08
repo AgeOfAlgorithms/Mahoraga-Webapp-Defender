@@ -9,11 +9,13 @@ abstract: >-
   source code, review the patches and deploy them.
 type: software
 authors:
-  - name: "AgeOfAlgorithms"
-    website: "https://github.com/AgeOfAlgorithms"
+  - family-names: "Nam"
+    given-names: "Sean"
+    alias: "AgeOfAlgorithms"
 repository-code: "https://github.com/AgeOfAlgorithms/Mahoraga-Webapp-Defender"
 url: "https://github.com/AgeOfAlgorithms/Mahoraga-Webapp-Defender"
 license: MIT
+doi: "10.5281/zenodo.24964237"
 version: "1.0.1"
 date-released: "2026-12-08"
 keywords:
