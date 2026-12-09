@@ -493,8 +493,12 @@ class Watcher:
                 logger.info("Log file truncated, resetting position")
                 self._last_position = 0
             f.seek(self._last_position)
+            prev_position = self._last_position
             new_lines = f.readlines()
             self._last_position = f.tell()
+            if new_lines:
+                logger.debug("watcher read %d new line(s), position %d -> %d",
+                             len(new_lines), prev_position, self._last_position)
 
         for line in new_lines:
             line = line.strip()

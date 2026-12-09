@@ -526,7 +526,9 @@ async def websocket_endpoint(ws: WebSocket):
         manager.disconnect(ws)
 
 
-LOG_MAX_LINES = 2000
+# Raised from 2000: the 30s trim was deleting run evidence and rewriting the file
+# under the harness watcher during floods. Override with LOG_MAX_LINES.
+LOG_MAX_LINES = int(os.environ.get("LOG_MAX_LINES", "5000000"))
 
 
 async def truncate_logs():
