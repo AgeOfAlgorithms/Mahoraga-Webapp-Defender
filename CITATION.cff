@@ -16,7 +16,7 @@ repository-code: "https://github.com/AgeOfAlgorithms/Mahoraga-Webapp-Defender"
 url: "https://github.com/AgeOfAlgorithms/Mahoraga-Webapp-Defender"
 license: MIT
 doi: "10.5281/zenodo.24964237"
-version: "1.0.1"
+version: "1.1.0"
 date-released: "2026-12-08"
 keywords:
   - web application security
