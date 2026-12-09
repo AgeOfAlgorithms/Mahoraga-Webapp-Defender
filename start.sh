@@ -12,6 +12,11 @@ export COMPOSE_DOCKER_CLI_BUILD=1
 echo "=== Mahoraga Defender ==="
 echo ""
 
+if [ "${1:-}" = "--clean" ]; then
+    echo "[0/5] Tearing down stack and wiping DB volumes (--clean)..."
+    docker compose down -v
+fi
+
 # Reset crapi-fork to unpatched original
 echo "[1/5] Resetting crapi-fork to unpatched original..."
 rsync -a --delete crapi-original/ crapi-fork/
@@ -43,6 +48,16 @@ done
 until docker compose ps shadow-workshop | grep -q "healthy"; do
     sleep 2
 done
+
+# nginx-proxy exits if it starts before shadow-web is resolvable; a second
+# `up -d` is a no-op for running services and restarts it if it died.
+docker compose up -d
+until curl -sf -o /dev/null http://localhost:8888/challenge; do
+    sleep 2
+done
+
+# Clear stale Redis session scores/redirects in control-plane between runs
+curl -sf -X POST http://localhost:9090/control/sessions/reset >/dev/null || true
 
 # Plant flags (idempotent)
 echo "[4/5] Planting prod flags..."

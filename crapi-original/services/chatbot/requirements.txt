@@ -28,3 +28,4 @@ langchain-anthropic
 langchain-groq
 langchain-mistralai
 langchain-cohere
+SQLAlchemy<2.1
