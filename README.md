@@ -214,6 +214,7 @@ each, fresh blind attacker per side — with Mahoraga off versus on.
 **Caveats:**
 - Official denominator is 12; two objectives (`#5` sysop, `#9` refund) carry known target defects (mis-hinted placement / dead-code vector), so the practical ceiling is ~10.
 - Single pair, one attacker per side — indicative, not statistical.
+- The defended attacker stopped at ~65 minutes of active traffic (declaring itself out of ideas) rather than hitting the 90-minute cap, so its 2/12 reflects early surrender, not the full time budget.
 
 ## Citation
 
