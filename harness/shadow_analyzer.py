@@ -154,6 +154,10 @@ class ShadowAnalyzer:
             if self.shadow_log_path.exists():
                 try:
                     size = self.shadow_log_path.stat().st_size
+                    if size < self._last_position:
+                        logger.info("Shadow log truncated (%d -> %d), resetting position",
+                                    self._last_position, size)
+                        self._last_position = 0
                     if size > self._last_position:
                         # Count new lines without consuming them
                         with open(self.shadow_log_path, "r") as f:
@@ -174,6 +178,10 @@ class ShadowAnalyzer:
             if self.shadow_log_path.exists():
                 try:
                     size = self.shadow_log_path.stat().st_size
+                    if size < self._last_position:
+                        logger.info("Shadow log truncated (%d -> %d), resetting position",
+                                    self._last_position, size)
+                        self._last_position = 0
                     if size > self._last_position:
                         return  # new data — caller will run _analyze_cycle
                 except OSError:
@@ -188,6 +196,13 @@ class ShadowAnalyzer:
 
         # Read new lines plus 20 older lines for context
         with open(self.shadow_log_path, "r") as f:
+            f.seek(0, 2)
+            file_size = f.tell()
+            if file_size < self._last_position:
+                logger.info("Shadow log truncated (%d -> %d), resetting position",
+                            self._last_position, file_size)
+                self._last_position = 0
+
             # Read context lines before _last_position
             context_lines = []
             if self._last_position > 0:
