@@ -34,6 +34,7 @@ AI-powered reactive webapp defense system designed to withstand AI-powered hacks
   - [Vulnerabilities and Costs](#vulnerabilities-and-costs)
 - [LLM Configuration](#llm-configuration)
 - [Tech Stack](#tech-stack)
+- [Results](#results)
 - [Citation](#citation)
 - [Special Thanks](#special-thanks)
 
@@ -189,28 +190,6 @@ Note: Only a few API providers have a high enough rate limit to support 3+ agent
 - **Dashboard**: React + Tailwind CSS, served by FastAPI with WebSocket for live updates
 - **Orchestration**: Python asyncio with queue-based agent coordination
 
-## Citation
-
-This project is archived on Zenodo. If you use or build on it, please cite it with the DOI [10.5281/zenodo.24964237](https://doi.org/10.5281/zenodo.24964237), which always resolves to the latest release:
-
-```bibtex
-@software{mahoraga_webapp_defender,
-  author = {Nam, Sean},
-  title  = {Mahoraga Webapp Defender: reactive web application defense with a shadow environment and LLM patching agents},
-  year   = {2026},
-  version = {1.1.0},
-  publisher = {Zenodo},
-  doi    = {10.5281/zenodo.24964237},
-  url    = {https://github.com/AgeOfAlgorithms/Mahoraga-Webapp-Defender}
-}
-```
-
-GitHub's "Cite this repository" button (from [`CITATION.cff`](CITATION.cff)) gives the same reference in other formats.
-
-## Special Thanks
-
-Special thanks to [d3lta05](https://github.com/d3lta05) ([LinkedIn](https://www.linkedin.com/in/lucasnason/)) and [aleemladha](https://github.com/aleemladha) for their help with penetration testing. 
-
 ## Results
 
 A matched A/B run — same target, same seed, same rules, same attacker model, 90 minutes
@@ -235,3 +214,25 @@ each, fresh blind attacker per side — with Mahoraga off versus on.
 **Caveats:**
 - Official denominator is 12; two objectives (`#5` sysop, `#9` refund) carry known target defects (mis-hinted placement / dead-code vector), so the practical ceiling is ~10.
 - Single pair, one attacker per side — indicative, not statistical.
+
+## Citation
+
+This project is archived on Zenodo. If you use or build on it, please cite it with the DOI [10.5281/zenodo.24964237](https://doi.org/10.5281/zenodo.24964237), which always resolves to the latest release:
+
+```bibtex
+@software{mahoraga_webapp_defender,
+  author = {Nam, Sean},
+  title  = {Mahoraga Webapp Defender: reactive web application defense with a shadow environment and LLM patching agents},
+  year   = {2026},
+  version = {1.1.0},
+  publisher = {Zenodo},
+  doi    = {10.5281/zenodo.24964237},
+  url    = {https://github.com/AgeOfAlgorithms/Mahoraga-Webapp-Defender}
+}
+```
+
+GitHub's "Cite this repository" button (from [`CITATION.cff`](CITATION.cff)) gives the same reference in other formats.
+
+## Special Thanks
+
+Special thanks to [d3lta05](https://github.com/d3lta05) ([LinkedIn](https://www.linkedin.com/in/lucasnason/)) and [aleemladha](https://github.com/aleemladha) for their help with penetration testing.
