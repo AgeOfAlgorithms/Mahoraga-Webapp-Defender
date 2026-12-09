@@ -182,6 +182,12 @@ ANALYZER_MODEL = _llm_config.get("shadow_analyzer", {}).get("model", "gemini-2.5
 AGENT_MODEL = FIXER_MODEL
 COMPLETION_MODEL = ANALYZER_MODEL
 
+ROLE_MODELS = {
+    "fixer": FIXER_MODEL,
+    "reviewer": REVIEWER_MODEL,
+    "shadow_analyzer": ANALYZER_MODEL,
+}
+
 MODEL_PRICING = {}
 for role in ("fixer", "reviewer", "shadow_analyzer"):
     cfg = _llm_config.get(role, {})
@@ -191,6 +197,18 @@ for role in ("fixer", "reviewer", "shadow_analyzer"):
             "input": p.get("input_per_million", 0),
             "output": p.get("output_per_million", 0),
         }
+
+# Optional per-role reasoning effort (config key `reasoning_effort`). When unset,
+# nothing is sent and the provider default applies.
+ROLE_EFFORT = {
+    role: _llm_config.get(role, {}).get("reasoning_effort")
+    for role in ("fixer", "reviewer", "shadow_analyzer")
+}
+
+
+def _effort_kwargs(role: str) -> dict:
+    effort = ROLE_EFFORT.get(role)
+    return {"reasoning_effort": effort} if effort else {}
 
 # Per-agent heartbeat tracking: agent_name → {last_response_time, turn, event_id}
 _agent_heartbeats: dict[str, dict] = {}
@@ -244,7 +262,7 @@ async def run_agent(
     prompt: str,
     system_prompt: str,
     max_turns: int = 20,
-    model: str = AGENT_MODEL,
+    model: str | None = None,
     on_tool_call: callable = None,
     agent_name: str = "",
     role: str = "fixer",
@@ -253,6 +271,8 @@ async def run_agent(
 
     Returns (final_text_response, total_cost_usd).
     """
+    if model is None:
+        model = ROLE_MODELS.get(role, FIXER_MODEL)
     client = _get_llm_client(role)
 
     total_prompt_tokens = 0
@@ -280,6 +300,7 @@ async def run_agent(
                 messages=messages,
                 tools=[BASH_TOOL],
                 temperature=0.1,
+                **_effort_kwargs(role),
             )
         except Exception as e:
             logger.error("[%s] API call failed on turn %d: %s", model, turn + 1, e)
@@ -382,6 +403,7 @@ async def run_completion(
             {"role": "user", "content": prompt},
         ],
         temperature=0.1,
+        **_effort_kwargs("shadow_analyzer"),
     )
 
     cost = 0.0
