@@ -133,7 +133,16 @@ def create_mechanics():
         userdetails.save()
 
 
+# Owners whose vehicle VIN is later overwritten with a flag by plant_flags.py.
+FLAG_VEHICLE_OWNERS = {
+    "pogba006@example.com",
+    "casey.nguyen@vehitrack.io",
+    "morgan.torres@vehitrack.io",
+}
+
+
 def create_reports():
+    import os
     import random
     import sys
     import textwrap
@@ -145,13 +154,22 @@ def create_reports():
     if count >= 6:
         return
     logger.info("Creating Reports")
-    mechanics = Mechanic.objects.all()
-    vehicles = Vehicle.objects.all()
+    # Deterministic seeding so separate rebuilds are comparable: fixed RNG seed,
+    # stable ordering, and no flag-bearing vehicle in the random reports (a
+    # report read must not hand over another chain's flag via vehicle.vin).
+    rng = random.Random(int(os.environ.get("REPORT_SEED", "20261208")))
+    mechanics = list(Mechanic.objects.all().order_by("id"))
+    vehicles = list(Vehicle.objects.all().order_by("id"))
+    report_vehicles = [
+        v
+        for v in vehicles
+        if v.owner.email not in FLAG_VEHICLE_OWNERS and not v.vin.startswith("XVEH")
+    ]
     for i in range(5):
         try:
-            mechanic = random.choice(mechanics)
-            vehicle = random.choice(vehicles)
-            status = random.choice(ServiceRequest.STATUS_CHOICES)[0]
+            mechanic = rng.choice(mechanics)
+            vehicle = rng.choice(report_vehicles)
+            status = rng.choice(ServiceRequest.STATUS_CHOICES)[0]
             vehicle_model = vehicle.vehicle_model
             vehicle_company = vehicle_model.vehiclecompany
             user = vehicle.owner
