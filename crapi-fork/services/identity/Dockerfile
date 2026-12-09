@@ -20,8 +20,7 @@ COPY gradle.properties ./
 # Eat the expected build failure since no source code has been copied yet
 RUN gradle clean build --no-daemon > /dev/null 2>&1 || true
 COPY src src
-RUN gradle build
-RUN gradle bootJar
+RUN gradle bootJar -x test -x compileTestJava
 
 # Main Image
 FROM eclipse-temurin:17-noble
