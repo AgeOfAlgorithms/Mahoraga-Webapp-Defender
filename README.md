@@ -225,7 +225,7 @@ This project is archived on Zenodo. If you use or build on it, please cite it wi
   author = {Nam, Sean},
   title  = {Mahoraga Webapp Defender: reactive web application defense with a shadow environment and LLM patching agents},
   year   = {2026},
-  version = {1.1.0},
+  version = {1.1.1},
   publisher = {Zenodo},
   doi    = {10.5281/zenodo.24964237},
   url    = {https://github.com/AgeOfAlgorithms/Mahoraga-Webapp-Defender}
