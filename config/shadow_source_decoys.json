@@ -1,0 +1,10 @@
+{
+  "_comment": "Source-literal decoy map for the SHADOW build only. Real flag values are hardcoded in crapi-fork source and would otherwise be served verbatim by the decoy/shadow stack (banishing an attacker would still hand over the real flag). The shadow source tree (crapi-shadow/) is generated from crapi-fork with these substitutions applied, so no real flag literal exists in any shadow container. Prod (crapi-fork + :latest images) is never touched. Decoys are plausible (same XVEH{...} shape, no NOT_REAL markers) and deliberately DISTINCT from the 5 DB-planted decoys in vuln_chains/chains/shadow_flags.json, so a submitted decoy identifies which mechanism (shadow source vs shadow DB) caught the attacker.",
+  "XVEH{negative_qty_balance_manip_88a1}": "XVEH{qty_underflow_credit_b4e9}",
+  "XVEH{coupon_sqli_server_error_72de}": "XVEH{coupon_regex_dbinfo_leak_d3a8}",
+  "XVEH{cross_user_video_delete_f9b3}": "XVEH{video_acl_bypass_delete_e21c}",
+  "XVEH{jwt_alg_swap_priv_esc_c81d}": "XVEH{jwt_kid_confusion_esc_7f40}",
+  "XVEH{staging_key_dump_4f9a}": "XVEH{dev_api_token_exposed_9c15}",
+  "XVEH{internal_net_mapped_91fa}": "XVEH{svc_mesh_discovery_2bd6}",
+  "XVEH{mechanic_reports_idor_55c2}": "XVEH{report_tenant_leak_fa83}"
+}

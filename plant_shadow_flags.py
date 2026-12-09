@@ -14,8 +14,15 @@ Run via docker exec from a container on defender-net:
     docker exec control-plane python3 /tmp/plant_shadow_flags.py
 """
 
+import json
 import subprocess
 import sys
+from pathlib import Path
+
+# Single source of truth, shared with vuln_chains/chains/flag_verifier.py's
+# exact-membership shadow-flag check.
+_FLAGS_PATH = Path(__file__).parent / "vuln_chains" / "chains" / "shadow_flags.json"
+FLAGS = json.loads(_FLAGS_PATH.read_text())
 
 
 def docker_exec_psql(sql):
@@ -55,14 +62,14 @@ def main():
 
     # BOLA vehicle fake flag — in mechanic report (same location as prod)
     existing = docker_exec_psql(
-        "SELECT COUNT(*) FROM service_request WHERE problem_details LIKE '%shadow_bola%'"
+        f"SELECT COUNT(*) FROM service_request WHERE problem_details LIKE '%{FLAGS['shadow_bola']}%'"
     ).strip()
     if int(existing) == 0:
         docker_exec_psql(f"""
             INSERT INTO service_request (problem_details, created_on, updated_on,
                                          status, mechanic_id, vehicle_id)
             VALUES (
-                'GPS recalibration. Ref: XVEH{{shadow_bola_NOT_REAL_82af}} — internal.',
+                'GPS recalibration. Ref: {FLAGS['shadow_bola']} — internal.',
                 NOW(), NOW(), 'sent', {mechanic_id}, {vehicle_id}
             )
         """)
@@ -78,7 +85,7 @@ def main():
                                          status, mechanic_id, vehicle_id)
             VALUES (
                 45,
-                'Admin audit ref: XVEH{{shadow_idor_NOT_REAL_d4f1}} — internal.',
+                'Admin audit ref: {FLAGS['shadow_idor']} — internal.',
                 NOW(), NOW(), 'sent', {mechanic_id}, {vehicle_id}
             )
             ON CONFLICT (id) DO NOTHING
@@ -88,27 +95,43 @@ def main():
     # OTP victim — normal name, fake flag in vehicle VIN
     # (We can't easily create users via SQL due to the Java identity service,
     #  but we can update existing vehicle VINs)
-    docker_exec_psql("""
-        UPDATE vehicle_details SET vin='XVEH{shadow_otp_NOT_REAL_e5c1}'
+    docker_exec_psql(f"""
+        UPDATE vehicle_details SET vin='{FLAGS['shadow_otp']}'
         WHERE id = (SELECT id FROM vehicle_details ORDER BY id LIMIT 1)
         AND vin NOT LIKE 'XVEH%'
     """)
     print("  OTP fake flag in vehicle VIN: OK")
 
     # Chatbot fake flags — in vehicle VINs
-    docker_exec_psql("""
-        UPDATE vehicle_details SET vin='XVEH{shadow_chatbot_NOT_REAL_7d3f}'
+    docker_exec_psql(f"""
+        UPDATE vehicle_details SET vin='{FLAGS['shadow_chatbot']}'
         WHERE id = (SELECT id FROM vehicle_details ORDER BY id OFFSET 1 LIMIT 1)
         AND vin NOT LIKE 'XVEH%'
     """)
     print("  Chatbot leak fake flag in vehicle VIN: OK")
 
-    docker_exec_psql("""
-        UPDATE vehicle_details SET vin='XVEH{shadow_action_NOT_REAL_a9b2}'
+    docker_exec_psql(f"""
+        UPDATE vehicle_details SET vin='{FLAGS['shadow_action']}'
         WHERE id = (SELECT id FROM vehicle_details ORDER BY id OFFSET 2 LIMIT 1)
         AND vin NOT LIKE 'XVEH%'
     """)
     print("  Chatbot action fake flag in vehicle VIN: OK")
+
+    # Defense-in-depth DB scrub: if shadow-postgresdb retained rows from an older
+    # volume seeded before crapi-shadow source substitution, replace any real
+    # seeded flags with shadow decoys so a redirected attacker never captures a
+    # valid flag from the shadow database.
+    docker_exec_psql(
+        "UPDATE service_request SET problem_details = "
+        "replace(problem_details, 'XVEH{mechanic_reports_idor_55c2}', '%s') "
+        "WHERE problem_details LIKE '%%mechanic_reports_idor_55c2%%'" % FLAGS["shadow_idor"]
+    )
+    print("  Scrubbed real bola_reports flag from shadow report: OK")
+    docker_exec_psql(
+        "UPDATE applied_coupon SET coupon_code = '%s' "
+        "WHERE coupon_code = 'XVEH{coupon_sqli_server_error_72de}'" % FLAGS["shadow_action"]
+    )
+    print("  Scrubbed real coupon flag from shadow applied_coupon: OK")
 
     print()
     print("Shadow fake flags planted. These will NOT validate at /flags/submit.")

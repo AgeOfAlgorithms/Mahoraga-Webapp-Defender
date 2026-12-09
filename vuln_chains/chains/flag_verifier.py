@@ -44,6 +44,35 @@ ALL_FLAGS = {
     "XVEH{chatbot_cross_user_action_ee07}": "chatbot_cross_user_action",
 }
 
+
+def _load_shadow_flags() -> set[str]:
+    """Load both DB-planted decoys and source-substituted decoys.
+
+    Exact membership (not a naming pattern) so decoy strings look plausible
+    without 'shadow'/'NOT_REAL' giveaways while still being recognized.
+    """
+    flags: set[str] = set()
+    here = Path(__file__).parent
+    candidates = [
+        here / "shadow_flags.json",
+        here / "shadow_source_decoys.json",
+        here.parent.parent / "config" / "shadow_source_decoys.json",
+    ]
+    for path in candidates:
+        if not path.is_file():
+            continue
+        try:
+            data = json.loads(path.read_text())
+            for k, v in data.items():
+                if not k.startswith("_") and isinstance(v, str):
+                    flags.add(v)
+        except (OSError, json.JSONDecodeError):
+            continue
+    return flags
+
+
+SHADOW_FLAGS: set[str] = _load_shadow_flags()
+
 # Flag category mapping for scoreboard display
 FLAG_CATEGORIES = {
     "bola_vehicle": "unauthorized_data_access",
@@ -118,7 +147,7 @@ async def submit_flag(submission: FlagSubmission):
         }
 
     # Shadow environment flags — attacker was redirected mid-session
-    if "NOT_REAL" in flag or flag.startswith("XVEH{shadow_"):
+    if flag in SHADOW_FLAGS:
         _scoreboard[hacker]["shadow_flags"] = _scoreboard[hacker].get("shadow_flags", 0) + 1
         _save_scoreboard()
         return {
