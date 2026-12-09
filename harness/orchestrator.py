@@ -165,6 +165,9 @@ class Orchestrator:
         self._agent_counts_file = project_dir / "config" / "agent_counts.json"
         self._current_counts = {"fixer": 2, "reviewer": 1}
 
+        # Serialize docker compose builds and shadow syncs across concurrent reviewers
+        self._deploy_lock = asyncio.Lock()
+
     async def run(self, poll_interval: float = 2.0) -> None:
         """Main loop — parallel agent loops connected by queues."""
         logger.info("Reactive Defender started. Watching %s", self.watcher.log_path)
@@ -620,7 +623,25 @@ class Orchestrator:
             self._audit("tool_call", event_id, "reviewer", cmd)
 
         review = await self.reviewer.review(triage, patch, on_prompt_built=_on_review_prompt, on_tool_call=_on_review_tool)
-        if review and not review.approved:
+        if review is None:
+            review_retries = attack.get("_review_retries", 0)
+            max_review_retries = 3
+            self._audit("review_error", event_id, "reviewer",
+                         f"Reviewer failed/timed out (attempt {review_retries + 1}/{max_review_retries})")
+            if review_retries + 1 < max_review_retries:
+                attack["_review_retries"] = review_retries + 1
+                self._update_ticket(event_id, status=TicketStatus.PENDING_REVIEW.value, agent="")
+                await self._review_queue.put((triage, patch, attack))
+                logger.warning("Re-queued %s for reviewer retry %d/%d",
+                               event_id, review_retries + 2, max_review_retries)
+            else:
+                self._fixed_vulns.discard(dedup_key)
+                self._update_ticket(event_id, status=TicketStatus.DETECTED.value, agent="")
+                logger.error("Reviewer failed %d times for %s — refusing to deploy unreviewed patch",
+                             max_review_retries, event_id)
+            return
+
+        if not review.approved:
             self._audit("review_rejected", event_id, "reviewer",
                          f"Patch rejected: {review.issues}")
             logger.warning("Patch %s rejected: %s", patch.patch_id, review.issues)
@@ -642,8 +663,34 @@ class Orchestrator:
                         len(prev_rejections), dedup_key)
             return
 
-        # Deploy: rebuild/reload affected services
-        await self._deploy_patch(patch, event_id)
+        # Deploy: rebuild/reload affected services (prod + shadow)
+        deployed, deploy_errors = await self._deploy_patch(patch, event_id)
+        if not deployed:
+            err_summary = "; ".join(deploy_errors)
+            self._audit("deploy_failed", event_id, "orchestrator",
+                         f"Deploy failed for {patch.patch_id}: {err_summary}")
+            logger.error("Deploy failed for patch %s: %s", patch.patch_id, err_summary)
+            self._fixed_vulns.discard(dedup_key)
+            deploy_retries = attack.get("_deploy_retries", 0)
+            max_deploy_retries = 2
+            if deploy_retries < max_deploy_retries:
+                attack["_deploy_retries"] = deploy_retries + 1
+                prev_rejections = attack.get("_rejections", [])
+                prev_rejections.append({
+                    "patch_description": patch.description,
+                    "issues": [f"Deployment/build failed: {e}" for e in deploy_errors],
+                    "suggestion": "Fix the compilation or deployment error so the service builds cleanly.",
+                })
+                attack["_rejections"] = prev_rejections
+                self._update_ticket(event_id, status=TicketStatus.QUEUED.value,
+                                    agent="", retry_count=len(prev_rejections))
+                await self._exploit_queue.put(attack)
+                logger.warning("Re-queued %s for fixer after deploy failure (attempt %d/%d)",
+                               event_id, deploy_retries + 1, max_deploy_retries)
+            else:
+                self._update_ticket(event_id, status=TicketStatus.DETECTED.value, agent="")
+            return
+
         self._update_ticket(event_id, status=TicketStatus.DEPLOYED.value)
 
         self._audit("deployed", event_id, "reviewer",
@@ -653,53 +700,186 @@ class Orchestrator:
             triage.classification, patch.patch_id, patch.description,
         )
 
-    async def _deploy_patch(self, patch, event_id: str) -> None:
-        """Rebuild/reload affected services after patch is approved."""
+    @staticmethod
+    def _classify_patch_targets(files: list[str]) -> tuple[bool, set[str], set[tuple[str, str]]]:
+        """Map modified file paths to deploy targets.
+
+        Returns (workshop_patched, prod_rebuilds, services_to_reload).
+        Checks services/web BEFORE 'nginx' so crapi-web nginx.conf.template edits
+        rebuild crapi-web/shadow-web instead of wrongly reloading nginx-proxy.
+        """
+        workshop_patched = False
+        prod_rebuilds: set[str] = set()
+        services_to_reload: set[tuple[str, str]] = set()
+
+        for f in files or []:
+            f_norm = f.replace("\\", "/").lower().lstrip("./")
+            if "workshop" in f_norm:
+                workshop_patched = True
+                services_to_reload.add((
+                    "crapi-workshop",
+                    "docker exec crapi-workshop sh -c 'kill -HUP $(pgrep -P 1 -f gunicorn)'",
+                ))
+            elif "identity" in f_norm:
+                prod_rebuilds.add("identity")
+            elif "community" in f_norm:
+                prod_rebuilds.add("community")
+            elif "chatbot" in f_norm:
+                prod_rebuilds.add("chatbot")
+            elif "services/web/" in f_norm or f_norm.startswith("web/") or "/web/" in f_norm:
+                prod_rebuilds.add("web")
+            elif "nginx" in f_norm:
+                services_to_reload.add((
+                    "nginx-proxy",
+                    "docker exec nginx-proxy nginx -s reload",
+                ))
+
+        return workshop_patched, prod_rebuilds, services_to_reload
+
+    async def _deploy_patch(self, patch, event_id: str) -> tuple[bool, list[str]]:
+        """Rebuild/reload affected services (prod + decoy-scrubbed shadow) after patch is approved.
+
+        Runs subprocess work off the asyncio event loop and serializes deploys
+        with self._deploy_lock. Returns (success, error_messages).
+        """
         import subprocess
+        import sys
 
         files = patch.files_modified or []
-        services_to_rebuild = set()
-        services_to_reload = set()
+        workshop_patched, prod_rebuilds, services_to_reload = self._classify_patch_targets(files)
 
-        for f in files:
-            f_lower = f.lower()
-            if "workshop" in f_lower:
-                services_to_reload.add(("crapi-workshop", "docker exec crapi-workshop pkill -HUP -f gunicorn"))
-                services_to_reload.add(("shadow-workshop", "docker exec shadow-workshop pkill -HUP -f gunicorn"))
-            elif "identity" in f_lower:
-                services_to_rebuild.add("crapi-identity")
-                services_to_rebuild.add("shadow-identity")
-            elif "community" in f_lower:
-                services_to_rebuild.add("crapi-community")
-                services_to_rebuild.add("shadow-community")
-            elif "nginx" in f_lower:
-                services_to_reload.add(("nginx-proxy", "docker exec nginx-proxy nginx -s reload"))
+        if not workshop_patched and not prod_rebuilds and not services_to_reload:
+            return False, [f"No deployable service matched files_modified={files!r}"]
 
-        # Hot-reload Python/nginx (instant)
-        for name, cmd in services_to_reload:
-            try:
-                subprocess.run(cmd, shell=True, capture_output=True, timeout=10)
-                logger.info("Reloaded %s", name)
-            except Exception as e:
-                logger.error("Failed to reload %s: %s", name, e)
+        errors: list[str] = []
 
-        # Rebuild compiled services (Java/Go)
-        if services_to_rebuild:
-            svc_list = " ".join(services_to_rebuild)
-            cmd = f"docker compose up -d --build {svc_list}"
-            logger.info("Rebuilding services: %s", svc_list)
-            self._audit("rebuilding", event_id, "orchestrator",
-                         f"Rebuilding: {svc_list}")
-            try:
-                subprocess.run(
-                    cmd, shell=True, capture_output=True, timeout=300,
-                    cwd=str(self.project_dir),
-                )
-                logger.info("Rebuild complete: %s", svc_list)
-            except subprocess.TimeoutExpired:
-                logger.error("Rebuild timed out for: %s", svc_list)
-            except Exception as e:
-                logger.error("Rebuild failed for %s: %s", svc_list, e)
+        async with self._deploy_lock:
+            # Sync workshop patches into decoy-scrubbed crapi-shadow/ in-place before HUP
+            if workshop_patched:
+                try:
+                    sync_res = await asyncio.to_thread(
+                        subprocess.run,
+                        [sys.executable, "tools/gen_shadow_source.py", "--sync", "workshop"],
+                        capture_output=True, text=True, timeout=60,
+                        cwd=str(self.project_dir),
+                    )
+                    if sync_res.returncode == 0:
+                        logger.info("Synced shadow workshop source (decoy-scrubbed)")
+                        services_to_reload.add((
+                            "shadow-workshop",
+                            "docker exec shadow-workshop sh -c 'kill -HUP $(pgrep -P 1 -f gunicorn)'",
+                        ))
+                    else:
+                        msg = (sync_res.stderr or sync_res.stdout).strip()[-300:]
+                        logger.error("Failed to sync shadow workshop source (rc=%d): %s",
+                                     sync_res.returncode, msg)
+                        errors.append(f"shadow-workshop sync failed (rc={sync_res.returncode}): {msg}")
+                except Exception as e:
+                    logger.error("Shadow workshop sync error: %s", e)
+                    errors.append(f"shadow-workshop sync error: {e}")
+
+            # Hot-reload Python/nginx (instant)
+            for name, cmd in sorted(services_to_reload):
+                try:
+                    res = await asyncio.to_thread(
+                        subprocess.run, cmd, shell=True, capture_output=True, text=True, timeout=15
+                    )
+                    if res.returncode == 0:
+                        logger.info("Reloaded %s", name)
+                    else:
+                        msg = (res.stderr or res.stdout).strip()[-300:]
+                        logger.error("Failed to reload %s (rc=%d): %s", name, res.returncode, msg)
+                        errors.append(f"reload {name} failed (rc={res.returncode}): {msg}")
+                except Exception as e:
+                    logger.error("Failed to reload %s: %s", name, e)
+                    errors.append(f"reload {name} error: {e}")
+
+            # Rebuild compiled/baked services (Java/Go/chatbot/web):
+            # prod first, then sync + rebuild/recreate shadow only if prod succeeded
+            for svc in sorted(prod_rebuilds):
+                prod_svc = f"crapi-{svc}"
+                logger.info("Rebuilding service: %s", prod_svc)
+                self._audit("rebuilding", event_id, "orchestrator", f"Rebuilding: {prod_svc}")
+                try:
+                    res = await asyncio.to_thread(
+                        subprocess.run,
+                        f"docker compose up -d --build {prod_svc}",
+                        shell=True, capture_output=True, text=True, timeout=300,
+                        cwd=str(self.project_dir),
+                    )
+                    if res.returncode != 0:
+                        msg = (res.stderr or res.stdout)[-500:].strip()
+                        logger.error("Rebuild failed for %s (rc=%d): %s",
+                                     prod_svc, res.returncode, msg)
+                        errors.append(f"rebuild {prod_svc} failed (rc={res.returncode}): {msg}")
+                        continue
+                    logger.info("Rebuild complete: %s", prod_svc)
+                except subprocess.TimeoutExpired:
+                    logger.error("Rebuild timed out for: %s", prod_svc)
+                    errors.append(f"rebuild {prod_svc} timed out")
+                    continue
+                except Exception as e:
+                    logger.error("Rebuild failed for %s: %s", prod_svc, e)
+                    errors.append(f"rebuild {prod_svc} error: {e}")
+                    continue
+
+                # Keep shadow patch-current in lockstep with prod
+                if svc in ("identity", "community"):
+                    shadow_svc = f"shadow-{svc}"
+                    try:
+                        sync_res = await asyncio.to_thread(
+                            subprocess.run,
+                            [sys.executable, "tools/gen_shadow_source.py", "--sync", svc],
+                            capture_output=True, text=True, timeout=60,
+                            cwd=str(self.project_dir),
+                        )
+                        if sync_res.returncode != 0:
+                            msg = (sync_res.stderr or sync_res.stdout).strip()[-300:]
+                            logger.error("Shadow sync failed for %s (rc=%d): %s",
+                                         svc, sync_res.returncode, msg)
+                            errors.append(f"shadow-{svc} sync failed (rc={sync_res.returncode}): {msg}")
+                            continue
+                        logger.info("Rebuilding shadow service: %s", shadow_svc)
+                        sres = await asyncio.to_thread(
+                            subprocess.run,
+                            f"docker compose up -d --build {shadow_svc}",
+                            shell=True, capture_output=True, text=True, timeout=300,
+                            cwd=str(self.project_dir),
+                        )
+                        if sres.returncode == 0:
+                            logger.info("Shadow rebuild complete: %s", shadow_svc)
+                        else:
+                            msg = (sres.stderr or sres.stdout)[-500:].strip()
+                            logger.error("Shadow rebuild failed for %s (rc=%d): %s",
+                                         shadow_svc, sres.returncode, msg)
+                            errors.append(f"rebuild {shadow_svc} failed (rc={sres.returncode}): {msg}")
+                    except subprocess.TimeoutExpired:
+                        logger.error("Shadow rebuild timed out for: %s", shadow_svc)
+                        errors.append(f"rebuild {shadow_svc} timed out")
+                    except Exception as e:
+                        logger.error("Shadow rebuild failed for %s: %s", shadow_svc, e)
+                        errors.append(f"rebuild {shadow_svc} error: {e}")
+                elif svc == "web":
+                    # shadow-web reuses the mahoraga-crapi-web:latest image tag built above
+                    try:
+                        sres = await asyncio.to_thread(
+                            subprocess.run,
+                            "docker compose up -d --force-recreate shadow-web",
+                            shell=True, capture_output=True, text=True, timeout=120,
+                            cwd=str(self.project_dir),
+                        )
+                        if sres.returncode == 0:
+                            logger.info("Recreated shadow-web with updated image")
+                        else:
+                            msg = (sres.stderr or sres.stdout)[-300:].strip()
+                            logger.error("Failed to recreate shadow-web (rc=%d): %s",
+                                         sres.returncode, msg)
+                            errors.append(f"recreate shadow-web failed (rc={sres.returncode}): {msg}")
+                    except Exception as e:
+                        logger.error("Failed to recreate shadow-web: %s", e)
+                        errors.append(f"recreate shadow-web error: {e}")
+
+        return len(errors) == 0, errors
 
     def _deploy(self, patch) -> None:
         """Apply a patch — save it and execute via control plane."""
