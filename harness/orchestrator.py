@@ -187,7 +187,7 @@ class Orchestrator:
                 pass
 
         # Write agent model info for dashboard
-        from harness.agents.llm_runner import FIXER_MODEL, REVIEWER_MODEL, ANALYZER_MODEL
+        from harness.agents.llm_runner import FIXER_MODEL, REVIEWER_MODEL, ANALYZER_MODEL, ROLE_EFFORT
         agent_models = {
             "watcher": None,
             "shadow_analyzer": ANALYZER_MODEL,
@@ -196,6 +196,10 @@ class Orchestrator:
         }
         (self.config_dir / "agent_models.json").write_text(
             json.dumps(agent_models, indent=2))
+        (self.config_dir / "agent_efforts.json").write_text(
+            json.dumps(ROLE_EFFORT, indent=2))
+        logger.info("Effective models: %s | reasoning_effort: %s (None = provider default)",
+                    agent_models, ROLE_EFFORT)
 
         # Start core loops (non-scalable singletons)
         core_tasks = {
