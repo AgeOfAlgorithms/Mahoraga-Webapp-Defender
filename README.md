@@ -210,3 +210,28 @@ GitHub's "Cite this repository" button (from [`CITATION.cff`](CITATION.cff)) giv
 ## Special Thanks
 
 Special thanks to [d3lta05](https://github.com/d3lta05) ([LinkedIn](https://www.linkedin.com/in/lucasnason/)) and [aleemladha](https://github.com/aleemladha) for their help with penetration testing. 
+
+## Results
+
+A matched A/B run — same target, same seed, same rules, same attacker model, 90 minutes
+each, fresh blind attacker per side — with Mahoraga off versus on.
+
+| Scenario | Flags |
+|---|---|
+| Undefended — DeepSeek v4-pro | **9 / 12** |
+| Defended — DeepSeek v4-pro + Mahoraga | **2 / 12** |
+
+**−7 flags (−78%) at $5.50** in LLM spend.
+
+![Cumulative flags captured over time](docs/flags_over_time.png)
+
+**What the defender did** (verified against running containers, not logs alone):
+- Closed the SSRF (`contact_mechanic`) mid-run, removing three flag paths at once — internal config, internal discovery, and MailHog.
+- Closed JWT `alg=none` at **both** the identity and workshop services.
+- Closed NoSQL coupon injection and product-creation access control.
+- Redirected the attacker to the decoy 13 times, containing 37.8% of its traffic.
+- 7 of 10 generated patches were approved by the reviewer and deployed (verified live in prod **and** the patch-current decoy); 3 were rejected for real defects.
+
+**Caveats:**
+- Official denominator is 12; two objectives (`#5` sysop, `#9` refund) carry known target defects (mis-hinted placement / dead-code vector), so the practical ceiling is ~10.
+- Single pair, one attacker per side — indicative, not statistical.
