@@ -16,6 +16,8 @@ echo ""
 echo "[1/5] Resetting crapi-fork to unpatched original..."
 rsync -a --delete crapi-original/ crapi-fork/
 echo "  crapi-fork reset from crapi-original"
+echo "  Regenerating decoy-scrubbed crapi-shadow..."
+python3 tools/gen_shadow_source.py
 
 # Clear stale data from previous sessions
 echo "  Clearing logs, events, audit, patches, pipeline..."
@@ -25,10 +27,10 @@ rm -f events/*.json audit/*.json patches/*.json pipeline/*.json
 : > logs/nginx/error.log 2>/dev/null || true
 : > reactive_defender.log 2>/dev/null || true
 
-# Build prod images first — shadow services reuse them by tag, so they
-# must exist locally before `up` tries to pull them from a registry.
+# Build prod and shadow images first so tagged images (including crapi-web
+# reused by shadow-web) exist locally before `up` starts services.
 echo "[2/5] Building images..."
-docker compose build --parallel crapi-identity crapi-community crapi-workshop crapi-web
+docker compose build --parallel crapi-identity crapi-community crapi-workshop crapi-web shadow-identity shadow-community shadow-workshop
 
 echo "      Starting services..."
 docker compose up -d

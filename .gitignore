@@ -13,6 +13,7 @@ config/agent_models.json
 config/agent_counts.json
 reactive_defender.log
 test_logs/
+crapi-shadow/
 
 # Scratch / debug
 test_*.py

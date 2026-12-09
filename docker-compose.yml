@@ -322,6 +322,7 @@ services:
       - IDENTITY_SERVICE=crapi-identity:8080
     volumes:
       - ./vuln_chains:/app
+      - ./config/shadow_source_decoys.json:/app/chains/shadow_source_decoys.json:ro
     networks:
       - defender-net
 
@@ -408,7 +409,8 @@ services:
       - defender-net
 
   shadow-identity:
-    image: mahoraga-crapi-identity:latest
+    build: ./crapi-shadow/services/identity
+    image: mahoraga-crapi-identity-shadow:latest
     container_name: shadow-identity
     environment:
       - LOG_LEVEL=INFO
@@ -454,7 +456,8 @@ services:
       - mail-net
 
   shadow-community:
-    image: mahoraga-crapi-community:latest
+    build: ./crapi-shadow/services/community
+    image: mahoraga-crapi-community-shadow:latest
     container_name: shadow-community
     environment:
       - LOG_LEVEL=INFO
@@ -487,12 +490,14 @@ services:
       - defender-net
 
   shadow-workshop:
-    image: mahoraga-crapi-workshop:latest
+    build: ./crapi-shadow/services/workshop
+    image: mahoraga-crapi-workshop-shadow:latest
     container_name: shadow-workshop
     volumes:
-      - ./crapi-fork/services/workshop/crapi:/app/crapi
-      - ./crapi-fork/services/workshop/crapi_site:/app/crapi_site
-      - ./crapi-fork/services/workshop/utils:/app/utils
+      # SHADOW: decoy-substituted source (tools/gen_shadow_source.py). Never the prod crapi-fork tree.
+      - ./crapi-shadow/services/workshop/crapi:/app/crapi
+      - ./crapi-shadow/services/workshop/crapi_site:/app/crapi_site
+      - ./crapi-shadow/services/workshop/utils:/app/utils
     environment:
       - LOG_LEVEL=INFO
       - IDENTITY_SERVICE=shadow-identity:8080

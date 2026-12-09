@@ -1,0 +1,7 @@
+{
+  "shadow_bola": "XVEH{mechanic_gps_history_leak_6c2a}",
+  "shadow_idor": "XVEH{report_cross_tenant_access_9e7f}",
+  "shadow_otp": "XVEH{vin_reset_session_hijack_b3d5}",
+  "shadow_chatbot": "XVEH{assistant_profile_disclosure_14fa}",
+  "shadow_action": "XVEH{assistant_order_override_5d8c}"
+}
